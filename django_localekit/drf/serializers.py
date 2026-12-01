@@ -1,9 +1,9 @@
 from abc import abstractmethod
 from collections.abc import Iterable
-from typing import Union
 
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.db import router, transaction
 from django.utils import translation
 from rest_framework import serializers
 
@@ -37,7 +37,7 @@ class BaseTranslatableSerializer(serializers.ModelSerializer):
         return data
 
     @abstractmethod
-    def get_field_translation(self, instance, field_name) -> Union[str, None, dict[str, str]]:
+    def get_field_translation(self, instance, field_name) -> str | None | dict[str, str]:
         """
         Abstract method that should be overridden by subclasses to fetch or generate
         translations for the given field from the specified instance.
@@ -73,7 +73,7 @@ class TranslatableDBSerializer(BaseTranslatableSerializer):
     Handles simple translation retrieval for database stored translations.
     """
 
-    def get_field_translation(self, instance, field_name) -> Union[str, None]:
+    def get_field_translation(self, instance, field_name) -> str | None:
         return get_translation(instance, field_name)
 
 
@@ -101,14 +101,18 @@ class TranslatableWritableDBDictSerializer(BaseTranslatableSerializer):
 
     def create(self, validated_data):
         translations_data = self.extract_translations_data(validated_data)
-        instance = super().create(validated_data)
-        self.update_translations(instance, translations_data, skip_primary=True)
+        with transaction.atomic(using=router.db_for_write(self.Meta.model)):
+            instance = super().create(validated_data)
+            self.update_translations(instance, translations_data, skip_primary=True)
         return instance
 
     def update(self, instance, validated_data):
         translations_data = self.extract_translations_data(validated_data)
-        instance = super().update(instance, validated_data)
-        self.update_translations(instance, translations_data, skip_primary=True)
+        with transaction.atomic(using=router.db_for_write(type(instance), instance=instance)):
+            instance = super().update(instance, validated_data)
+            self.update_translations(instance, translations_data, skip_primary=True)
+        if translations_data:
+            getattr(instance, "_prefetched_objects_cache", {}).pop("translations", None)
         return instance
 
     def extract_translations_data(self, validated_data):
@@ -131,9 +135,9 @@ class TranslatableWritableDBDictSerializer(BaseTranslatableSerializer):
             for lang_code, text in value.items():
                 if skip_primary and lang_code == settings.LANGUAGE_CODE:
                     continue
-                Translation.objects.update_or_create(
-                    content_type=ContentType.objects.get_for_model(instance),
-                    object_id=instance.id,
+                Translation.objects.using(instance._state.db).update_or_create(
+                    content_type=ContentType.objects.db_manager(instance._state.db).get_for_model(instance),
+                    object_id=instance.pk,
                     field_name=field,
                     language=lang_code,
                     defaults={"field_value": text},
@@ -145,7 +149,7 @@ class TranslatableGettextSerializer(BaseTranslatableSerializer):
     Uses gettext for real-time translations based on the active language.
     """
 
-    def get_field_translation(self, instance, field_name) -> Union[str, None]:
+    def get_field_translation(self, instance, field_name) -> str | None:
         value = getattr(instance, field_name)
         return GetTextCharField().to_representation(value)
 

@@ -77,6 +77,13 @@ class TranslationDrtPoEntryTest(TestCase):
 
 
 class DRTPOFileTest(TestCase):
+    def test_comment_keys_are_compared_as_lines(self):
+        for first, second in [(10, 1), (1, 10)]:
+            po = DRTPOFile()
+            for pk in (first, second, first):
+                po.add_drt_entry(DrtPoEntry(msgid="shared", msgstr="text", tcomment=f"book__title__{pk}"))
+            self.assertEqual(po[0].tcomment.splitlines(), [f"book__title__{first}", f"book__title__{second}"])
+
     def test_from_po_file(self):
         source = polib.POFile()
         source.append(polib.POEntry(msgid="x", msgstr="y"))

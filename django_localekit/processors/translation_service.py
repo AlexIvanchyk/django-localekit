@@ -1,7 +1,6 @@
 import html
 import re
 from collections.abc import Callable, Iterable, Sequence
-from typing import Optional
 
 from django.conf import settings
 
@@ -21,7 +20,7 @@ class TranslationService:
         self,
         provider: TranslationProviderProtocol,
         target_language: str,
-        progress_callback: Optional[Callable[[str], None]] = None,
+        progress_callback: Callable[[str], None] | None = None,
     ):
         self.provider = provider
         self.target_language = target_language
@@ -62,7 +61,9 @@ class TranslationService:
             content_to_translate, settings.LANGUAGE_CODE, self.target_language
         )
 
-        for translation, tokens, translated_text in zip(original_translations, tokens_list, translated_texts):
+        for translation, tokens, translated_text in zip(
+            original_translations, tokens_list, translated_texts, strict=False
+        ):
             translated_text_with_placeholders = self._replace_tokens_with_placeholders(translated_text, tokens)
             translation.field_value = html.unescape(translated_text_with_placeholders)
             translation.save()

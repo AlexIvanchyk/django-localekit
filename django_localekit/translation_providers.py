@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
-from typing import Protocol, Union
+from typing import Protocol
 
 
 class TranslationProviderProtocol(Protocol):
@@ -8,8 +8,8 @@ class TranslationProviderProtocol(Protocol):
     batch_size: int
 
     def translate_text(
-        self, text: Union[str, Iterable[str]], source_language: str, target_language: str
-    ) -> Union[str, list[str]]: ...
+        self, text: str | Iterable[str], source_language: str, target_language: str
+    ) -> str | list[str]: ...
 
 
 def _all_subclasses(cls):
@@ -42,8 +42,8 @@ class TranslationProvider(ABC):
 
     @abstractmethod
     def translate_text(
-        self, text: Union[str, Iterable[str]], source_language: str, target_language: str
-    ) -> Union[str, Iterable[str]]:
+        self, text: str | Iterable[str], source_language: str, target_language: str
+    ) -> str | Iterable[str]:
         pass
 
 
@@ -77,7 +77,7 @@ class AWSTranslateProvider(TranslationProvider):
             import boto3
         except ImportError as e:
             raise ImportError(
-                "boto3 is required for the aws provider. " "Install it with: pip install django-localekit[aws]"
+                "boto3 is required for the aws provider. Install it with: pip install django-localekit[aws]"
             ) from e
         from django.conf import settings
 
@@ -121,7 +121,7 @@ class GoogleV3TranslateProvider(TranslationProvider):
             raise ValueError("GOOGLE_CLOUD_LOCATION must be set in settings")
         self.client = translate.TranslationServiceClient()
 
-    def translate_text(self, text, source_language, target_language) -> Union[str, list[str]]:
+    def translate_text(self, text, source_language, target_language) -> str | list[str]:
         from django.conf import settings
 
         parent = f"projects/{settings.GOOGLE_CLOUD_PROJECT}/locations/{settings.GOOGLE_CLOUD_LOCATION}"
@@ -145,15 +145,16 @@ class DeeplTranslateProvider(TranslationProvider):
             import deepl as deepl_lib
         except ImportError as e:
             raise ImportError(
-                "deepl is required for the deepl provider. " "Install it with: pip install django-localekit[deepl]"
+                "deepl is required for the deepl provider. Install it with: pip install django-localekit[deepl]"
             ) from e
         from django.conf import settings
 
         if not hasattr(settings, "DEEPL_AUTH_KEY"):
             raise ValueError("DEEPL_AUTH_KEY must be set in settings")
-        self.client = deepl_lib.Translator(settings.DEEPL_AUTH_KEY)
+        client_class = getattr(deepl_lib, "DeepLClient", None) or deepl_lib.Translator
+        self.client = client_class(settings.DEEPL_AUTH_KEY)
 
-    def translate_text(self, text, source_language, target_language) -> Union[str, list[str]]:
+    def translate_text(self, text, source_language, target_language) -> str | list[str]:
         results = self.client.translate_text(text, source_lang=source_language, target_lang=target_language)
         if isinstance(text, list):
             return [result.text for result in results]

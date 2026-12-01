@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.db import transaction
 
 from django_localekit.management.utils import handle_futures
 from django_localekit.models import Translation
@@ -34,8 +35,7 @@ class Command(BaseCommand):
                 # Only proceed if the .po file is newer than the last update in the database
                 if po_file_mod_time <= last_translation_update:
                     mess = (
-                        f"Skipping {language_code} "
-                        f"because the .po file is older than the last update in the database"
+                        f"Skipping {language_code} because the .po file is older than the last update in the database"
                     )
                     self.stdout.write(self.style.WARNING(mess))
                     return
@@ -49,10 +49,11 @@ class Command(BaseCommand):
         translation_processor = TranslationModelProcessor(language_code)
         translatable_models = translation_processor.get_translatable_models()
 
-        for entry in po_file:
-            po_entry = TranslationFromPOEntry(entry, language_code, translatable_models)
-            if po_entry.is_valid():
-                po_entry.update_or_create_translation()
+        with transaction.atomic():
+            for entry in po_file:
+                po_entry = TranslationFromPOEntry(entry, language_code, translatable_models)
+                if po_entry.is_valid():
+                    po_entry.update_or_create_translation()
 
     def handle(self, *args, **options):
         futures = []

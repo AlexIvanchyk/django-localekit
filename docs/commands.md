@@ -101,6 +101,8 @@ msgid "A sample article."
 msgstr "Un artículo de ejemplo."
 ```
 
+When several comment lines refer to the same `msgid`, the first reference receives the imported text. Additional references receive it if their translation is missing or empty. The importer keeps a different existing translation on an additional reference and logs a warning identifying the field and object. Duplicate references are processed once.
+
 After the command runs, two `Translation` rows exist for `article` pk=42 in Spanish.
 
 ---

@@ -58,7 +58,7 @@ class DRTPOFile(polib.POFile):
             self._create_drt_entry(entry_object)
 
     def _add_drt_comment(self, entry_object: POEntry, comment: str) -> None:
-        if comment not in entry_object.tcomment:
+        if comment and comment not in entry_object.tcomment.splitlines():
             entry_object.tcomment += f"\n{comment}"
 
     def _create_drt_entry(self, entry_object: DrtPoEntry) -> None:

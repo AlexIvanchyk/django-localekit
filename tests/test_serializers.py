@@ -1,4 +1,5 @@
 from django.contrib.contenttypes.models import ContentType
+from django.db import IntegrityError
 from django.test import TestCase
 from django.utils.translation import override
 from rest_framework.request import Request
@@ -12,7 +13,7 @@ from django_localekit.drf.serializers import (
     TranslatableWritableDBDictSerializer,
 )
 from django_localekit.models import Translation
-from tests.test_app.models import Book
+from tests.test_app.models import Book, Label
 
 
 class BookTranslatableDBSerializer(TranslatableDBSerializer):
@@ -112,6 +113,40 @@ class TranslatableDBDictSerializerTest(TestCase):
 
 
 class TranslatableWritableDBDictSerializerTest(TestCase):
+    def test_named_primary_key_create_and_patch(self):
+        class LabelSerializer(TranslatableWritableDBDictSerializer):
+            class Meta:
+                model = Label
+                fields = ("code", "title")
+
+        serializer = LabelSerializer(data={"code": "first__label", "title": {"en": "Home", "es": "Casa"}})
+        serializer.is_valid(raise_exception=True)
+        label = serializer.save()
+        self.assertEqual(serializer.data["title"], {"en": "Home", "es": "Casa"})
+        label = Label.objects.prefetch_related("translations").get(pk=label.pk)
+        patch = LabelSerializer(label, data={"title": {"es": "Inicio"}}, partial=True)
+        patch.is_valid(raise_exception=True)
+        patch.save()
+        self.assertEqual(patch.data["title"], {"en": "Home", "es": "Inicio"})
+
+    def test_write_failure_rolls_back_model_and_translations(self):
+        book = Book.objects.create(title="Old")
+        for instance in (None, book):
+            serializer = BookTranslatableWritableSerializer(
+                instance, data={"title": {"en": "New", "es": "Nuevo", "fr": None}}
+            )
+            serializer.is_valid(raise_exception=True)
+            with self.assertRaises(IntegrityError):
+                serializer.save()
+            self.assertEqual(list(Book.objects.values_list("title", flat=True)), ["Old"])
+            self.assertFalse(Translation.objects.exists())
+
+    def test_plain_string_input(self):
+        serializer = BookTranslatableWritableSerializer(data={"title": "Plain"})
+        serializer.is_valid(raise_exception=True)
+        self.assertEqual(serializer.save().title, "Plain")
+        self.assertFalse(Translation.objects.exists())
+
     def test_create_stores_translations(self):
         factory = APIRequestFactory()
         request = factory.post("/", {}, format="json")

@@ -79,8 +79,10 @@ pip install "django-localekit[aws]"
 
 ```python
 # settings.py
-AWS_ACCESS_KEY_ID = "AKIA..."
-AWS_SECRET_ACCESS_KEY = "..."
+import os
+
+AWS_ACCESS_KEY_ID = os.environ["AWS_ACCESS_KEY_ID"]
+AWS_SECRET_ACCESS_KEY = os.environ["AWS_SECRET_ACCESS_KEY"]
 AWS_REGION_NAME = "us-east-1"
 ```
 
@@ -106,7 +108,9 @@ pip install "django-localekit[deepl]"
 
 ```python
 # settings.py
-DEEPL_AUTH_KEY = "your-deepl-auth-key"
+import os
+
+DEEPL_AUTH_KEY = os.environ["DEEPL_AUTH_KEY"]
 ```
 
 **Usage:**
@@ -209,7 +213,7 @@ python manage.py dlk_translate_models --language=es --provider=openai
 - **Prompt engineering** — customise the system message with domain-specific instructions (e.g. "Use formal Spanish", "Preserve HTML tags", "Use the following glossary: ...") to improve consistency.
 - **Batch size** — keep `batch_size = 1` for most LLM providers. You can increase it only if you construct your prompt to send multiple strings at once and reliably parse the response back into a list.
 - **`--without_batch` flag** — forces single-string mode regardless of the provider's `batch_size`. Useful for debugging.
-- **Costs** — LLMs charge per token. Use `--all False` (the default) to only translate fields that are currently empty, avoiding re-translation of content that is already done.
+- **Costs** — LLMs charge per token. Omit `--all` to translate only empty fields.
 - **Rate limits** — lower `--workers` (e.g. `--workers 2`) to stay within API rate limits for providers that enforce them.
 
 ---

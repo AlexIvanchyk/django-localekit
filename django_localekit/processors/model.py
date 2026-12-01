@@ -1,12 +1,17 @@
+import logging
+from collections import defaultdict
 from collections.abc import Iterator
 
 from django.apps import apps
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.db import transaction
 from django.db.models import Q
 from polib import POEntry
 
 from django_localekit.models import TranslatableModel, Translation
+
+logger = logging.getLogger(__name__)
 
 
 class TranslationModelProcessor:
@@ -43,8 +48,6 @@ class TranslationModelProcessor:
         return translations
 
     def _iter_translations_for_model(self, translatable_model) -> Iterator[Translation]:
-        from django.contrib.contenttypes.models import ContentType
-
         objects = translatable_model.objects.all().prefetch_related("translations")
         new_unsaved = []
         for obj in objects:
@@ -56,13 +59,13 @@ class TranslationModelProcessor:
         if new_unsaved:
             Translation.objects.bulk_create(new_unsaved, ignore_conflicts=True)
             content_type = ContentType.objects.get_for_model(translatable_model)
-            created_qs = Translation.objects.filter(
-                content_type=content_type,
-                object_id__in=[t.object_id for t in new_unsaved],
-                language=self.language,
-                field_name__in=[t.field_name for t in new_unsaved],
-            )
-            yield from created_qs
+            object_ids_by_field = defaultdict(list)
+            for translation in new_unsaved:
+                object_ids_by_field[translation.field_name].append(translation.object_id)
+            keys = Q()
+            for field_name, object_ids in object_ids_by_field.items():
+                keys |= Q(field_name=field_name, object_id__in=object_ids)
+            yield from Translation.objects.filter(keys, content_type=content_type, language=self.language)
 
     def collect_translations_for_model(self, translatable_model):
         return list(self._iter_translations_for_model(translatable_model))
@@ -83,16 +86,9 @@ class TranslationModelProcessor:
             objs = model.objects.filter(filters)
 
             for obj in objs:
-                field_name = next(
-                    (
-                        field
-                        for field in getattr(model, "translatable_fields", [])
-                        if getattr(obj, field) == original_text
-                    ),
-                    None,
-                )
-                if field_name:
-                    objects_found.append((obj, field_name))
+                for field_name in getattr(model, "translatable_fields", ()):
+                    if getattr(obj, field_name) == original_text:
+                        objects_found.append((obj, field_name))
         return objects_found if objects_found else None
 
 
@@ -106,25 +102,25 @@ class TranslationFromPOEntry:
         self.object_id = None
         self.field_value = self.po_entry.msgstr
 
-        self._parse_tcomment()
+        self.references = list(self._parse_tcomment())
+        if self.references:
+            self.model, self.field_name, self.object_id = self.references[0]
 
     def _parse_tcomment(self):
         tcomment = self.po_entry.tcomment or ""
-        for comment in tcomment.splitlines():
-            parts = comment.split("__")
+        for comment in dict.fromkeys(tcomment.splitlines()):
+            parts = comment.split("__", 2)
             if len(parts) != 3:
                 continue
             model_name, field_name, object_id = parts
             model = next((m for m in self.translatable_models if m._meta.model_name == model_name), None)
             if model:
-                self.model = model
-                self.field_name = field_name
-                self.object_id = object_id
-                break
+                yield model, field_name, object_id
 
     def is_valid(self):
         return self.model is not None and self.field_value != ""
 
+    @transaction.atomic
     def update_or_create_translation(self):
         content_type = ContentType.objects.get_for_model(self.model)
         translation, _ = Translation.objects.update_or_create(
@@ -134,4 +130,23 @@ class TranslationFromPOEntry:
             language=self.language,
             defaults={"field_value": self.field_value},
         )
+        for model, field_name, object_id in self.references[1:]:
+            other, _ = Translation.objects.select_for_update().get_or_create(
+                content_type=ContentType.objects.get_for_model(model),
+                object_id=object_id,
+                field_name=field_name,
+                language=self.language,
+                defaults={"field_value": self.field_value},
+            )
+            if other.field_value == "":
+                other.field_value = self.field_value
+                other.save(update_fields=["field_value", "updated_at"])
+            elif other.field_value != self.field_value:
+                logger.warning(
+                    "Kept existing %s translation for %s.%s (pk=%s)",
+                    self.language,
+                    model._meta.label,
+                    field_name,
+                    object_id,
+                )
         return translation

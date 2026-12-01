@@ -1,94 +1,66 @@
 name: CI
-
 on:
+  pull_request:
   push:
     branches: [master, develop]
-  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
-  lint:
-    name: Lint
+  quality:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
-
-      - name: Install Poetry
-        run: pip install poetry
-
-      - name: Install dependencies
-        run: poetry install
-
-      - name: ruff check
-        run: poetry run ruff check .
-
-      - name: ruff format check
-        run: poetry run ruff format --check .
+          python-version: "3.13"
+      - run: pip install poetry==2.3.1
+      - run: poetry check --lock && poetry install
+      - run: poetry run ruff check . && poetry run ruff format --check .
+      - run: poetry run mkdocs build --strict
 
   test:
-    name: Test (Python ${{ matrix.python-version }}, Django ${{ matrix.django-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
-        django-version: ["4.2", "5.1", "6.0"]
-        exclude:
-          # Django 5+ requires Python 3.10+
-          - python-version: "3.9"
-            django-version: "5.1"
-          - python-version: "3.9"
-            django-version: "6.0"
-          - python-version: "3.10"
-            django-version: "6.0"
-          # Django 6 requires Python 3.12+
-          - python-version: "3.11"
-            django-version: "6.0"
-
+        include:
+          - {python: "3.10", django: "5.0.*", drf: "3.15.*"}
+          - {python: "3.11", django: "5.1.*", drf: "3.15.*"}
+          - {python: "3.12", django: "5.2.*", drf: "3.*"}
+          - {python: "3.13", django: "6.0.*", drf: "3.*"}
+          - {python: "3.14", django: "6.1.*", drf: "3.*"}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: ${{ matrix.python }}
+      - run: pip install . 'Django==${{ matrix.django }}' 'djangorestframework==${{ matrix.drf }}' 'pytest>=8,<9' pytest-django coverage
+      - run: pip check && pip show Django djangorestframework
+      - run: coverage run -m pytest && coverage report
 
-      - name: Install Poetry
-        run: pip install poetry
-
-      - name: Install dependencies
-        run: poetry install
-
-      - name: Override Django version
-        run: poetry run pip install "Django~=${{ matrix.django-version }}"
-
-      - name: Run tests with coverage
-        run: poetry run coverage run -m pytest
-
-      - name: Coverage report
-        run: poetry run coverage report
-
-  trivy:
-    name: Trivy security scan
+  security:
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Run Trivy vulnerability scanner
-        uses: aquasecurity/trivy-action@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_INCLUDE_DEV_DEPS: "true"
         with:
           scan-type: fs
+          scanners: vuln
           scan-ref: .
           format: sarif
           output: trivy-results.sarif
           severity: HIGH,CRITICAL
-
-      - name: Upload Trivy results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
+          limit-severities-for-sarif: true
+          exit-code: "1"
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        if: ${{ !cancelled() && hashFiles('trivy-results.sarif') != '' }}
         with:
           sarif_file: trivy-results.sarif

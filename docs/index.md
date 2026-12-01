@@ -1,6 +1,6 @@
 # django-localekit
 
-**v1.0.0** · [PyPI](https://pypi.org/project/django-localekit/) · [GitHub](https://github.com/AlexIvanchyk/django-localekit)
+**v1.1.0** · [PyPI](https://pypi.org/project/django-localekit/) · [GitHub](https://github.com/AlexIvanchyk/django-localekit)
 
 django-localekit is a Django library that adds database-backed model translations. It works entirely through the database with an optional `.po` file workflow and optional automatic translation via external providers or AI. Optional Django REST Framework integration is available for serving translations in APIs.
 
@@ -18,6 +18,7 @@ django-localekit is a Django library that adds database-backed model translation
 
 ```python
 # models.py
+from django.db import models
 from django_localekit.models import TranslatableModel
 
 class Article(TranslatableModel):
@@ -31,6 +32,7 @@ Use `get_translation(article, "title")` in views or templates, or add `Translati
 
 ```python
 # serializers.py (optional)
+from .models import Article
 from django_localekit.drf.serializers import TranslatableDBSerializer
 
 class ArticleSerializer(TranslatableDBSerializer):

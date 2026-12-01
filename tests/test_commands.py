@@ -132,7 +132,7 @@ class DrtConvertLocalesCommandTest(TestCase):
                     lc = os.path.join(tmp, locale_name, lang, "LC_MESSAGES")
                     os.makedirs(lc, exist_ok=True)
                     with open(os.path.join(lc, "django.po"), "w") as f:
-                        f.write('msgid ""\nmsgstr ""\n\n' 'msgid "MatchMe"\n' 'msgstr "Translated"\n')
+                        f.write('msgid ""\nmsgstr ""\n\nmsgid "MatchMe"\nmsgstr "Translated"\n')
                 out = StringIO()
                 call_command("dlk_convert_locales", "--locale", locale_name, stdout=out)
                 for lang in ["en", "es"]:
@@ -155,7 +155,7 @@ class DrtConvertLocalesCommandTest(TestCase):
                 os.makedirs(lc, exist_ok=True)
                 source_po = os.path.join(lc, "django.po")
                 with open(source_po, "w") as f:
-                    f.write('msgid ""\nmsgstr ""\n\n' 'msgid "RemoveMe"\n' 'msgstr "Traducido"\n')
+                    f.write('msgid ""\nmsgstr ""\n\nmsgid "RemoveMe"\nmsgstr "Traducido"\n')
                 out = StringIO()
                 call_command(
                     "dlk_convert_locales",
@@ -227,9 +227,7 @@ class DrtUpdateDatabaseCommandTest(TestCase):
                 po_path = os.path.join(tmp, "es", "LC_MESSAGES", "django.po")
                 os.makedirs(os.path.dirname(po_path), exist_ok=True)
                 with open(po_path, "w") as f:
-                    f.write(
-                        'msgid ""\nmsgstr ""\n\n' f"#  book__title__{book.pk}\n" 'msgid "Original"\n' 'msgstr "New"\n'
-                    )
+                    f.write(f'msgid ""\nmsgstr ""\n\n#  book__title__{book.pk}\nmsgid "Original"\nmsgstr "New"\n')
                 past = time.time() - 60
                 os.utime(po_path, (past, past))
                 out = StringIO()
@@ -245,7 +243,22 @@ class DrtTranslateModelsCommandTest(TestCase):
         mock_tpe.return_value.__enter__.return_value = _sync_executor()
         mock_tpe.return_value.__exit__.return_value = None
 
-    @patch("django_localekit.management.commands.dlk_translate_models." "TranslationProviderFactory.get_provider")
+    @patch("django_localekit.management.commands.dlk_translate_models.TranslationProviderFactory.get_provider")
+    def test_crossed_existing_fields_are_sent_once(self, mock_provider, mock_tpe):
+        self._patch_tpe(mock_tpe)
+        provider = mock_provider.return_value
+        provider.batch_size = 1
+        provider.translate_text.side_effect = lambda text, *args: text
+        for title, summary, existing in [("A", "B", "title"), ("C", "D", "summary")]:
+            book = Book.objects.create(title=title, summary=summary)
+            Translation.objects.create(content_object=book, language="es", field_name=existing, field_value="manual")
+        call_command("dlk_translate_models", "--language=es", "--provider=test", "--all", stdout=StringIO())
+        self.assertCountEqual([c.args[0] for c in provider.translate_text.call_args_list], ["A", "B", "C", "D"])
+        provider.translate_text.reset_mock()
+        call_command("dlk_translate_models", "--language=es", "--provider=test", stdout=StringIO())
+        provider.translate_text.assert_not_called()
+
+    @patch("django_localekit.management.commands.dlk_translate_models.TranslationProviderFactory.get_provider")
     def test_dlk_translate_models_calls_provider_and_updates_db(self, mock_get_provider, mock_tpe):
         self._patch_tpe(mock_tpe)
         mock_provider = MagicMock()
@@ -269,7 +282,7 @@ class DrtTranslateModelsCommandTest(TestCase):
         self.assertIsNotNone(summary_trans)
         self.assertEqual(summary_trans.field_value, "Hola")
 
-    @patch("django_localekit.management.commands.dlk_translate_models." "TranslationProviderFactory.get_provider")
+    @patch("django_localekit.management.commands.dlk_translate_models.TranslationProviderFactory.get_provider")
     def test_dlk_translate_models_unknown_language_prints_and_returns(self, mock_get_provider, mock_tpe):
         out = StringIO()
         call_command(
@@ -281,7 +294,7 @@ class DrtTranslateModelsCommandTest(TestCase):
         self.assertIn("Unknown language", out.getvalue())
         mock_get_provider.assert_not_called()
 
-    @patch("django_localekit.management.commands.dlk_translate_models." "TranslationProviderFactory.get_provider")
+    @patch("django_localekit.management.commands.dlk_translate_models.TranslationProviderFactory.get_provider")
     def test_dlk_translate_models_same_as_default_language_prints_and_returns(self, mock_get_provider, mock_tpe):
         out = StringIO()
         call_command(
@@ -293,7 +306,7 @@ class DrtTranslateModelsCommandTest(TestCase):
         self.assertIn("Cannot translate to the same language", out.getvalue())
         mock_get_provider.assert_not_called()
 
-    @patch("django_localekit.management.commands.dlk_translate_models." "TranslationProviderFactory.get_provider")
+    @patch("django_localekit.management.commands.dlk_translate_models.TranslationProviderFactory.get_provider")
     def test_dlk_translate_models_unknown_provider_prints_and_returns(self, mock_get_provider, mock_tpe):
         mock_get_provider.side_effect = ValueError("Unknown provider: xyz")
         out = StringIO()

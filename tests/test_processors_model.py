@@ -94,6 +94,20 @@ class TranslationFromPOEntryTest(TestCase):
         po = TranslationFromPOEntry(entry, "es", self.models)
         self.assertFalse(po.is_valid())
 
+    def test_shared_entry_updates_missing_and_empty_and_preserves_manual_text(self):
+        books = [self.book] + [Book.objects.create(title="Original") for _ in range(3)]
+        for book, value in [(books[0], "Old"), (books[1], ""), (books[3], "Manual")]:
+            Translation.objects.create(content_object=book, field_name="title", language="es", field_value=value)
+        comments = [f"book__title__{book.pk}" for book in books]
+        po = TranslationFromPOEntry(
+            POEntry(msgid="Original", msgstr="New", tcomment="\n".join([*comments, comments[1]])), "es", self.models
+        )
+        for _ in range(2):
+            with self.assertLogs("django_localekit.processors.model", level="WARNING") as messages:
+                self.assertEqual(po.update_or_create_translation().object_id, str(self.book.pk))
+            self.assertEqual(len(messages.records), 1)
+            self.assertEqual([book.translations.get().field_value for book in books], ["New", "New", "New", "Manual"])
+
     def test_update_or_create_translation(self):
         entry = POEntry(msgid="Original", msgstr="Traducido", tcomment=f"book__title__{self.book.pk}")
         po = TranslationFromPOEntry(entry, "es", self.models)

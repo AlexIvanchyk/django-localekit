@@ -8,3 +8,9 @@ class Book(TranslatableModel):
     summary = models.TextField(blank=True)
 
     translatable_fields = ["title", "summary"]
+
+
+class Label(TranslatableModel):
+    code = models.CharField(max_length=80, primary_key=True)
+    title = models.CharField(max_length=200)
+    translatable_fields = ["title"]

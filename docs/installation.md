@@ -2,9 +2,11 @@
 
 ## Requirements
 
-- Python 3.9+
-- Django 4.2+
-- Django REST Framework 3.15+ (optional; only if you use the DRF serializers)
+- Python 3.10+
+- Django 5.0+
+- Django REST Framework 3.15+ (installed with the base package)
+
+Django 5.0 and 5.1 are supported for existing applications. Use a Django series receiving security updates for new deployments. [Django support schedule](https://www.djangoproject.com/download/)
 
 ## Install the package
 

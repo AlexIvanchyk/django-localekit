@@ -27,7 +27,7 @@ class GetTranslationTest(TestCase):
         )
 
     def test_returns_original_when_language_matches_default(self):
-        with override("en"):
+        with override("en"), self.assertNumQueries(0):
             self.assertEqual(get_translation(self.book, "title"), "Hello")
             self.assertEqual(get_translation(self.book, "summary"), "World")
 
@@ -41,10 +41,15 @@ class GetTranslationTest(TestCase):
         self.assertIsInstance(result, dict)
         self.assertEqual(result.get("es"), "Hola")
 
+    def test_empty_stored_translation_is_returned(self):
+        self.book.translations.filter(language="es", field_name="title").update(field_value="")
+        with override("es"):
+            self.assertEqual(get_translation(self.book, "title"), "")
+
     def test_prefetch_avoids_extra_queries(self):
         books = list(Book.objects.prefetch_related("translations").all())
         self.assertEqual(len(books), 1)
-        with override("es"):
+        with override("es"), self.assertNumQueries(0):
             self.assertEqual(get_translation(books[0], "title"), "Hola")
 
 
@@ -53,7 +58,7 @@ class GetTranslationNoTranslationsTest(TestCase):
         self.book = Book.objects.create(title="NoTrans", summary="NoTransSummary")
 
     def test_returns_field_value_when_no_translations_exist_in_default_lang(self):
-        with override("en"):
+        with override("en"), self.assertNumQueries(0):
             self.assertEqual(get_translation(self.book, "title"), "NoTrans")
 
     def test_returns_field_value_when_no_translation_for_requested_lang(self):

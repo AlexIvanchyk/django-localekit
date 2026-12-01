@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- Python 3.9+
-- [Poetry](https://python-poetry.org/)
+- Python 3.10+ for running package tests, Python 3.11+ for the pre-commit hooks
+- [Poetry 2.3.1](https://python-poetry.org/) for reproducing CI builds
 
 ## Install dependencies
 
@@ -14,7 +14,7 @@ poetry install
 poetry run pre-commit install
 ```
 
-This installs all runtime and development dependencies (pytest, ruff, mkdocs-material, pre-commit, etc.) into an isolated virtual environment and registers the git hooks so they run automatically on every commit.
+On Python 3.11+, these commands install the development dependencies and register the Git hooks. On Python 3.10, run `poetry install` and use the test and lint commands below.
 
 ## Run the test suite
 

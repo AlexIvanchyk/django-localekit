@@ -17,15 +17,17 @@ A Django library that adds database-backed model translations with optional Djan
 
 ## Quick start
 
+Requires Python 3.10+ and Django 5.0+. The base installation includes Django REST Framework. Cloud translation SDKs are available as extras.
+
 ```bash
-pip install django-localekit          # base (no cloud SDKs)
-pip install "django-localekit[deepl]" # with DeepL provider
-pip install "django-localekit[all]"   # all built-in providers
-python manage.py migrate
+pip install django-localekit
 ```
+
+Add `"django_localekit"` to `INSTALLED_APPS` in your Django settings, then run `python manage.py migrate`. For a translation provider, install its extra, for example `pip install "django-localekit[deepl]"`.
 
 ```python
 # models.py
+from django.db import models
 from django_localekit.models import TranslatableModel
 
 class Article(TranslatableModel):
@@ -36,6 +38,7 @@ class Article(TranslatableModel):
 
 ```python
 # serializers.py (optional DRF integration)
+from .models import Article
 from django_localekit.drf.serializers import TranslatableDBSerializer
 
 class ArticleSerializer(TranslatableDBSerializer):
